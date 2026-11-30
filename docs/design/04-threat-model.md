@@ -4,7 +4,7 @@ A STRIDE walk of the [container diagram](03-containers.md), split into two diagr
 
 | Model                                                                                                       | Diagram                       | Threats | Open | Mitigated | N/A |
 | ----------------------------------------------------------------------------------------------------------- | ----------------------------- | ------- | ---- | --------- | --- |
-| [Hub](../../ThreatDragonModels/Shogun%20-%20Hub%20Threat%20Model/Shogun%20-%20Hub%20Threat%20Model.json)    | Browser <--> Google's cloud   | 26      | 18   | 1         | 7   |
+| [Hub](../../ThreatDragonModels/Shogun%20-%20Hub%20Threat%20Model/Shogun%20-%20Hub%20Threat%20Model.json)    | Browser <--> Google's cloud   | 27      | 19   | 1         | 7   |
 | [Home](../../ThreatDragonModels/Shogun%20-%20Home%20Threat%20Model/Shogun%20-%20Home%20Threat%20Model.json) | Browser <--> owner's hardware | 31      | 21   | 2         | 8   |
 
 To view or edit the models, open them in [OWASP Threat Dragon](https://www.threatdragon.com/) from the `design` branch. Close a model in Threat Dragon before changing its JSON file by hand, so an open tab can't save over the change.
@@ -100,12 +100,14 @@ Nothing on the Hub is built yet, and Threat Dragon 2.6.2 only offers _Open_, _Mi
 | ------------------------------------------------------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | A leaked server credential couldn't be replaced without losing the group | Server Credentials (Hub) | Phase 2A Step 7B: 30-day rotation with a grace period; the owner can revoke and re-claim |
 | Admin actions were only in function logs, which expire after 30 days     | Denying Actions (Hub)    | Phase 6 Step 7, item 5: an append-only `moderationLog` collection                             |
+| A revoked or stolen session could keep calling functions for up to an hour | Stolen Session Tokens (Hub) | Phase 2A Step 5: every callable function asks the Admin SDK to check for revocation |
 
 ### Still missing
 
 | Threat                    | What's needed                                                                                                 | Suggested home                                                                                   |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | Argument Injection (Home) | Pass ffmpeg its arguments as a list (`ProcessStartInfo.ArgumentList`), never as one string or through a shell | Phase 3 Step 6 |
+| Stolen Session Tokens (Hub) | Never render user-supplied text as HTML: an ESLint rule (`react/no-danger`) that forbids `dangerouslySetInnerHTML` | Phase 4 Step 1 |
 
 ### Accepted risks
 
