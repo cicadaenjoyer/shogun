@@ -986,8 +986,8 @@
                 "text": "Shogun Web"
               },
               "body": {
-                "stroke": "#333333",
-                "strokeWidth": 1.5,
+                "stroke": "red",
+                "strokeWidth": 2.5,
                 "strokeDasharray": null
               }
             },
@@ -1084,12 +1084,34 @@
               "outOfScope": false,
               "isTrustBoundary": false,
               "reasonOutOfScope": "",
-              "hasOpenThreats": false,
+              "hasOpenThreats": true,
               "handlesCardPayment": false,
               "handlesGoodsOrServices": false,
               "isWebApplication": true,
               "privilegeLevel": "",
-              "threats": []
+              "threats": [
+                {
+                  "id": "3a63089d-e50c-460c-bd2f-093d5df8539e",
+                  "title": "Stolen Session Tokens",
+                  "status": "Open",
+                  "severity": "Medium",
+                  "type": "Spoofing",
+                  "description": "The Firebase Auth SDK keeps the ID token and refresh token raw in the browser's IndexedDB, where any script running on the page can read them. Cross-site scripting (for example through chat, comments, media metadata, or a theme) lets an attacker copy the refresh token and stay signed in as the user until it's revoked.",
+                  "mitigation": "Keep other people's code off the page: React escapes text by default, themes are data only (see Malicious Themes), and a Content-Security-Policy limits where scripts load from and where data can be sent. Limit what a stolen token can do: Hub Functions check for revoked tokens on every call, and changing the password revokes every refresh token. A stolen ID token still works against Firestore for up to an hour (accepted).\n\nPLANNED: Phase 2A Step 5 (revocation check in every callable function), Phase 6 Step 9 (theme schema), Phase 5 Step 7 (Content-Security-Policy).\n\nMISSING: never render user-supplied text as HTML; an ESLint rule (react/no-danger) can forbid dangerouslySetInnerHTML. Suggested for Phase 4 Step 1.",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 28,
+                  "score": ""
+                }
+              ],
+              "threatFrequency": {
+                "spoofing": 1,
+                "tampering": 0,
+                "repudiation": 0,
+                "informationDisclosure": 0,
+                "denialOfService": 0,
+                "elevationOfPrivilege": 0
+              }
             }
           },
           {
@@ -2809,6 +2831,6 @@
     ],
     "diagramTop": 1,
     "reviewer": "",
-    "threatTop": 27
+    "threatTop": 28
   }
 }
