@@ -34,14 +34,14 @@ sequenceDiagram
     autonumber
     actor OWN as Server Owner
 
-    box rgba(128,128,128,0.10) User's browser
+    box rgba(128,128,128,0.20) User's browser
         participant WEB as Shogun Web
     end
-    box rgba(17,104,189,0.10) Google's cloud (Firebase project)
+    box rgba(17,104,189,0.25) Google's cloud, Firebase project
         participant FN as Hub Functions
         participant FS as Hub Database
     end
-    box rgba(128,128,128,0.10) Owner's hardware
+    box rgba(46,160,67,0.20) Owner's hardware
         participant SRV as Shogun Server
         participant DB as Server Database
     end
