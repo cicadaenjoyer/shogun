@@ -20,6 +20,7 @@ flowchart TD
         STORE[("Theme Images<br/>(Cloud Storage)")]
         AUTH[[Firebase Auth]]
         FCM[[Firebase Cloud Messaging]]
+        SECRETS[[Secret Manager]]
     end
 
     subgraph home ["Owner's hardware"]
@@ -52,7 +53,8 @@ flowchart TD
 
     %% ---------- Inside Google's cloud ----------
     FN -->|"Reads and writes Hub data [Admin SDK]"| FS
-    FN -->|"Disables accounts [Admin SDK]"| AUTH
+    FN -->|"Disables accounts and checks for revoked sessions [Admin SDK]"| AUTH
+    FN -->|"Reads the server pass signing key [Secret Manager API]"| SECRETS
     FN -->|"Sends push notifications [FCM API]"| FCM
     FCM -->|"Delivers push notifications [Web Push, to the service worker]"| WEB
 
@@ -75,7 +77,7 @@ flowchart TD
     classDef external fill:#8a8a8a,stroke:#5e5e5e,color:#fff
     class B,C,D,E,F person
     class WEB,HOST,FN,FS,STORE,SRV,DB,FF container
-    class AUTH,FCM,MEDIA,REMOTE,MB,TMDB external
+    class AUTH,FCM,SECRETS,MEDIA,REMOTE,MB,TMDB external
 ```
 
 ## Containers
