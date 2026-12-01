@@ -172,7 +172,6 @@ sequenceDiagram
     autonumber
     actor ACC as Account Holder
 
-    %% Box titles must not contain parentheses: Mermaid reads the color up to the LAST ")" on the line
     box rgba(128,128,128,0.20) User's browser
         participant WEB as Shogun Web
     end
@@ -240,29 +239,29 @@ sequenceDiagram
 
 The **Arrow** column uses the diagram's numbers.
 
-| Arrow | Request                          | From -> To                  | Credential                | Why that one                                                                                          |
-| ----- | -------------------------------- | --------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------- |
-| 2     | Get the app's files              | Shogun Web -> Web Hosting   | **None**                  | The app's files are public. Nothing in them is secret.                                                |
-| 8     | signInWithEmailAndPassword       | Shogun Web -> Firebase Auth | **Email and password**    | The one moment the user proves who they are. Everything after runs on tokens.                        |
-| 4, 16 | Exchange the refresh token       | Shogun Web -> Firebase Auth | **Refresh token**         | Gets a fresh ID token without asking for the password again. Firebase Auth can refuse it if revoked. |
-| 13    | Read users/{uid}                 | Shogun Web -> Hub Database  | **Firebase login token**  | Security Rules read the user's ID from it (`request.auth.uid`) to decide what they may see.          |
+| Arrow | Request                    | From -> To                  | Credential               | Why that one                                                                                         |
+| ----- | -------------------------- | --------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------- |
+| 2     | Get the app's files        | Shogun Web -> Web Hosting   | **None**                 | The app's files are public. Nothing in them is secret.                                               |
+| 8     | signInWithEmailAndPassword | Shogun Web -> Firebase Auth | **Email and password**   | The one moment the user proves who they are. Everything after runs on tokens.                        |
+| 4, 16 | Exchange the refresh token | Shogun Web -> Firebase Auth | **Refresh token**        | Gets a fresh ID token without asking for the password again. Firebase Auth can refuse it if revoked. |
+| 13    | Read users/{uid}           | Shogun Web -> Hub Database  | **Firebase login token** | Security Rules read the user's ID from it (`request.auth.uid`) to decide what they may see.          |
 
 ### What gets stored, and how
 
-| Value         | Where                     | Raw or hash | How long                                                              |
-| ------------- | ------------------------- | ----------- | --------------------------------------------------------------------- |
-| Password      | Firebase Auth             | Hash        | Until the user changes it. Shogun's own code never stores it.         |
-| ID token      | Browser IndexedDB         | Raw         | 1 hour, then replaced                                                 |
-| Refresh token | Browser IndexedDB         | Raw         | Until sign-out, or until Firebase Auth revokes it                     |
-| Profile       | users/{uid} (Hub Database) | Plain      | For the account's life. No email or private data (Phase 2A Step 3).   |
+| Value         | Where                      | Raw or hash | How long                                                            |
+| ------------- | -------------------------- | ----------- | ------------------------------------------------------------------- |
+| Password      | Firebase Auth              | Hash        | Until the user changes it. Shogun's own code never stores it.       |
+| ID token      | Browser IndexedDB          | Raw         | 1 hour, then replaced                                               |
+| Refresh token | Browser IndexedDB          | Raw         | Until sign-out, or until Firebase Auth revokes it                   |
+| Profile       | users/{uid} (Hub Database) | Plain       | For the account's life. No email or private data (Phase 2A Step 3). |
 
 ### Decisions and open questions
 
 - **Signing in is almost all Firebase's code.** Steps 3, 5, 6 and 10 happen inside the Firebase Auth SDK. They're drawn anyway, because those arrows are where the tokens come from and where they can fail.
 - **Shogun Server isn't in this flow.** The ID token is meant for Google's cloud only. Sending it to Shogun Server would let a dishonest owner reuse it against the Hub (Phase 4 lists it as a mistake to avoid). Flow C swaps it for a server pass.
 - **Tokens in IndexedDB can be read by any script on the page.** A cross-site scripting bug, or a theme that could run code, would let an attacker copy the refresh token and stay signed in as the user. Now tracked in the Hub threat model as **Stolen Session Tokens** on Shogun Web ([threat model](04-threat-model.md)): themes stay data only, a Content-Security-Policy limits scripts, and user text is never rendered as HTML.
-- **Hub Functions check for revoked sessions on every call.** Revoking stops the *refresh* token, but an ID token already handed out stays valid until it expires. So every callable function asks the Admin SDK to check for revocation (Phase 2A Step 5). Security Rules can't do that check, so a revoked user can still *read* Firestore for up to an hour. That's accepted: the reads are limited to what the user could already see.
-- **The "check your inbox" page refreshes the token.** The ID token records whether the email was verified *when it was issued*. After the user clicks the link, the page reloads the user and gets a new ID token, or it would keep saying "not verified" (Phase 4 Step 5).
+- **Hub Functions check for revoked sessions on every call.** Revoking stops the _refresh_ token, but an ID token already handed out stays valid until it expires. So every callable function asks the Admin SDK to check for revocation (Phase 2A Step 5). Security Rules can't do that check, so a revoked user can still _read_ Firestore for up to an hour. That's accepted: the reads are limited to what the user could already see.
+- **The "check your inbox" page refreshes the token.** The ID token records whether the email was verified _when it was issued_. After the user clicks the link, the page reloads the user and gets a new ID token, or it would keep saying "not verified" (Phase 4 Step 5).
 - **Sessions survive closing the browser.** The SDK's default local persistence keeps users signed in until they sign out (Phase 4 Step 5).
 - **Not drawn: Google sign-in.** It opens a popup to Google's own sign-in page, and Google isn't in the container diagram. After the popup closes, everything from arrow 11 onward is the same.
 - **Not drawn: sign up, password reset and email verification.** Each is short and almost all handled by Firebase Auth. A note on the sign-in page marks where they start.
@@ -271,7 +270,165 @@ The **Arrow** column uses the diagram's numbers.
 
 ## Flow C - Opening a server
 
-_WIP_
+### Steps
+
+1. The member (already signed in, Flow B) opens **My servers**. Shogun Web listens to Hub Database for servers whose member list includes them, using the Firebase login token. Security Rules return only those servers.
+2. Each server shows a status dot. If its status is offline, or its last heartbeat is more than 6 minutes old, it shows "Offline since …".
+3. The member picks a server. If it's offline, Shogun Web warns that it can usually only be reached from its home network, and lets the member try anyway.
+4. Shogun Web now does two things **at the same time**: it gets a server pass (steps 5–6) and looks for a working address (steps 7–8). Neither needs the other's result.
+5. Shogun Web calls **getServerPass** with the Firebase login token. Hub Functions asks Firebase Auth whether the session was revoked (Phase 2A Step 5), then checks that the caller is in the server's member list. Either failure gets an error, and the member sees a message.
+6. Hub Functions signs a **server pass** with the private key: audience = this server's ID, subject = the member's UID, role, valid **12 hours**. Shogun Web saves it in this tab's **sessionStorage**, under the user's UID and the server's ID.
+7. Shogun Web tries the server's **HTTPS** addresses, local-network ones first, calling the health endpoint with no credential and a 3-second limit. It skips `http://` addresses (the browser would block them), and warns before Chrome's local-network prompt.
+8. The first address that answers with this server's ID wins, and Shogun Web saves it next to the pass. If none does, Shogun Web shows the connection test page with the reason for each address. After a reload, a saved pass that hasn't expired is reused, and the saved address is tried first.
+9. Once it has both a pass and an address, Shogun Web calls the Server's API (the home screen) with the server pass in the Authorization header. Every request travels through the remote access network.
+10. If the Server doesn't have the Hub's public keys yet, it fetches them from Web Hosting (JWKS).
+11. The Server checks the pass's signature, issuer, audience and expiry. A bad or expired pass gets 401, and Shogun Web gets a new pass and retries once.
+12. The Server looks the member up in its **local member list**. Missing or Removed gets 403.
+13. Otherwise the Server returns the home screen, filtered by the member's permissions, and the dashboard appears. Pressing play streams media straight from the Server.
+
+### Diagram
+
+```mermaid
+---
+title: Flow C - Opening a server
+---
+sequenceDiagram
+    autonumber
+    actor MEM as Member
+
+    box rgba(128,128,128,0.20) User's browser
+        participant WEB as Shogun Web
+    end
+    box rgba(17,104,189,0.25) Google's cloud, Firebase project
+        participant HOST as Web Hosting
+        participant FN as Hub Functions
+        participant AUTH as Firebase Auth
+        participant FS as Hub Database
+    end
+    box rgba(46,160,67,0.20) Owner's hardware
+        participant SRV as Shogun Server
+        participant DB as Server Database
+    end
+
+    %% ---------- 1. My servers ----------
+    Note over MEM,WEB: Already signed in (Flow B). Owners are members too
+    MEM->>WEB: Opens My servers
+    WEB->>FS: Listen: servers where memberUids contains my UID<br/>[Firestore SDK · Firebase login token]
+    Note over FS: Security Rules return only<br/>servers the user belongs to
+    FS-->>WEB: Name, owner, status, addresses, last heartbeat.<br/>Then live updates
+    WEB-->>MEM: Server list with status dots
+
+    alt Online
+        MEM->>WEB: Picks a server
+    else Offline: status offline, or last heartbeat over 6 minutes ago
+        WEB-->>MEM: "Offline since 9:42 PM"
+        MEM->>WEB: Picks it anyway
+        WEB-->>MEM: Warning: "Shogun can't reach this server.<br/>If you're on its home network, you can still try."
+        MEM->>WEB: Try anyway
+        Note over MEM,WEB: Usually only works from the server's home network
+    end
+
+    Note over WEB: Reloaded tab: a saved pass that hasn't expired is reused,<br/>and the saved address is tried first
+    par Get a server pass
+        WEB->>FN: getServerPass(serverId)<br/>[callable, HTTPS · Firebase login token]
+        FN->>AUTH: Was this session revoked?<br/>[Admin SDK · checkRevoked]
+        AUTH-->>FN: Answer
+        FN->>FS: Read servers/{serverId} and members/{uid}
+        FS-->>FN: memberUids, role, display name
+
+        alt Session revoked
+            FN-->>WEB: unauthenticated
+            WEB-->>MEM: Sign-in page
+            Note over MEM,WEB: Flow ends here
+        else Not in memberUids
+            FN-->>WEB: permission-denied
+            WEB-->>MEM: "You're not a member of this server."
+            Note over MEM,WEB: Flow ends here
+        else Member
+            Note over FN: Signs with the private key from Secret Manager, ES256.<br/>audience = serverId, subject = UID, role, name, unique ID
+            FN-->>WEB: Server pass, valid 12 hours
+            Note over WEB: Pass saved RAW in this tab's sessionStorage,<br/>per user and server. Renewed 10 minutes before it expires
+        end
+    and Find a working address, at the same time
+        Note over WEB: Skips http:// addresses: browsers block them from an HTTPS page.<br/>Explains Chrome's local-network prompt before it appears
+        loop Each HTTPS address, local network first, until one answers
+            WEB->>SRV: GET /api/v1/health, 3-second limit<br/>[HTTPS · none]
+            alt Answers with this server's ID
+                SRV-->>WEB: 200, id, name, version
+                Note over WEB: Uses this address. Stops trying
+            else Different ID, no answer, or blocked by the browser
+                Note over WEB: Notes the reason: wrong server, timeout,<br/>or CORS, certificate, local network permission
+            end
+        end
+    end
+
+    opt No address worked
+        WEB-->>MEM: Connection test page, with the reason for each address
+        Note over MEM,WEB: Flow ends here
+    end
+
+    %% ---------- 4. Call the Server ----------
+    Note over WEB,SRV: Every Shogun Web -> Shogun Server request travels through<br/>the remote access network: Tailscale or the owner's domain
+    WEB->>SRV: GET home screen<br/>[HTTPS/JSON · server pass]
+
+    opt The Hub's public keys aren't cached, or the key ID is new
+        SRV->>HOST: GET JWKS<br/>[HTTPS · none]
+        HOST-->>SRV: Public keys
+        Note over SRV: Keys cached in memory
+    end
+
+    Note over SRV: Checks the signature, issuer, audience = this server's ID,<br/>and expiry, with 1 minute of clock skew
+
+    alt Pass invalid or expired
+        SRV-->>WEB: 401
+        Note over WEB: Drops the cached pass, gets a new one<br/>with getServerPass, and retries once
+    else Pass valid
+        SRV->>DB: Find Member where firebaseUid = pass subject
+        DB-->>SRV: Member, role, permissions
+        alt Member missing or Removed
+            SRV-->>WEB: 403
+            WEB-->>MEM: "You don't have access to this server anymore."
+        else Active member
+            SRV-->>WEB: 200, home screen filtered by permissions
+            WEB-->>MEM: Dashboard
+            Note over MEM,SRV: Pressing play streams media straight from Shogun Server
+        end
+    end
+```
+
+### What each request carries
+
+The **Arrow** column uses the diagram's numbers.
+
+| Arrow | Request                    | From -> To                     | Credential               | Why that one                                                                                                                         |
+| ----- | -------------------------- | ------------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 2     | Listen to my servers       | Shogun Web -> Hub Database     | **Firebase login token** | Security Rules use it to return only the user's own servers.                                                                         |
+| 10    | getServerPass              | Shogun Web -> Hub Functions    | **Firebase login token** | Says who is asking. The pass is made for that user and that server only.                                                             |
+| 11    | Revocation check           | Hub Functions -> Firebase Auth | **Admin SDK**            | Runs with the function's own Google identity. Catches sessions revoked within the last hour, which the login token alone can't show. |
+| 20    | Health check               | Shogun Web -> Shogun Server    | **None**                 | Only answers "is this the right server, and is it up?" It reveals the server ID, name and version, nothing private.                  |
+| 23    | Home screen (any API call) | Shogun Web -> Shogun Server    | **Server pass**          | Made for this server only (audience), so a dishonest owner can't reuse it anywhere else. The Firebase login token never goes here.   |
+| 24    | GET JWKS                   | Shogun Server -> Web Hosting   | **None**                 | Public keys are meant to be public. They can check a pass, but not make one.                                                         |
+
+### What gets stored, and how
+
+| Value                    | Where                                 | Raw or hash | How long                                                                   |
+| ------------------------ | ------------------------------------- | ----------- | -------------------------------------------------------------------------- |
+| Pass signing private key | Secret Manager                        | Raw         | Until rotated. Only getServerPass can read it (Phase 2A Step 8).           |
+| Server pass              | This tab's sessionStorage             | Raw         | Up to 12 hours, renewed 10 minutes early. Deleted on sign-out or when the tab closes. |
+| Working address          | This tab's sessionStorage             | Plain       | Until sign-out or the tab closes                                           |
+| Hub's public keys        | Shogun Server's memory                | Plain       | Refreshed when an unknown key ID appears                                   |
+| Member list              | Server Database (synced from the Hub) | Plain       | Kept in sync by heartbeats (Flow D). Removed members stay as Removed rows. |
+
+### Decisions and open questions
+
+- **Two different tokens on purpose.** The Firebase login token proves who you are to Google's cloud. The server pass proves it to one Server only. A Server that saw login tokens could reuse them against the Hub, so it never gets one.
+- **The Server checks its own member list on every request.** A pass stays valid for 12 hours, but a removed member is refused within about 2 minutes, as soon as the next heartbeat syncs the list (Flows D and F). That's why the member lookup comes _after_ the pass check.
+- **401 retries, 403 doesn't.** A 401 means the pass itself is bad or expired, so a new pass can fix it. A 403 means the Server doesn't accept this person, and a new pass won't change that.
+- **An "Offline" server can still be opened, with a warning.** When the owner's home internet is down, the Hub shows the server as offline, but people _on its home network_ can still reach it (architecture.md §6). The app can't tell whether the member is on that network, so it simply lets them try, and the address check finds out. getServerPass still works, because only the owner's internet is down. One side effect: while the Server can't send heartbeats, it can't sync its member list either, so someone removed during the outage keeps access until it reconnects. They would also need to be on the owner's home network, so this is accepted.
+- **The pass and the working address are kept in sessionStorage.** Reloading the tab then needs no getServerPass call, and still works during a Firebase outage, as architecture.md §6 promises. Saving the address matters as much as the pass: after a reload, the server's addresses would otherwise come from Firestore, which can't be reached during an outage. The added risk is small: a script on the page could read the pass, but such a script could already read the refresh token in IndexedDB, which is worth far more (see Stolen Session Tokens). Not localStorage, because a 12-hour pass shouldn't outlive the tab on a shared computer. Entries are saved per user and **deleted on sign-out**, so the next person in that tab can't use them (Phase 4 Step 7).
+- **The pass and the address are fetched at the same time** (the `par` block). They don't depend on each other, so opening a server takes as long as the slower of the two, not both added together. That matters most when the first address times out after 3 seconds.
+- **Container diagram updated to match.** The Hub Functions -> Firebase Auth arrow now also says "checks for revoked sessions", and **Secret Manager** (holding the pass signing key) is now in it, read only by Hub Functions. It's still a `Note` here, to keep the number of columns down.
+- **Not a participant: the remote access network.** Every Shogun Web -> Shogun Server arrow passes through it, as in the container diagram. Drawing it as a column would double every arrow without adding information, so it's a `Note`.
 
 ---
 
