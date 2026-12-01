@@ -47,7 +47,7 @@ sequenceDiagram
     end
 
     %% ---------- 1. Register ----------
-    Note over SRV: Starts with no credential file.<br/>Makes a registration secret (raw, memory only)
+    Note over SRV: Starts with no credential file.<br/>Makes a registration secret:<br/>raw, in memory only
     SRV->>FN: registerServer(serverId, serverName, hash(registrationSecret))<br/>[HTTPS/JSON · none]
     FN->>FS: Does servers/{serverId} exist?
     FS-->>FN: Answer
@@ -60,12 +60,12 @@ sequenceDiagram
         Note over SRV: Logs it and stops claiming
     else New or unclaimed ID
         FN->>FS: Create serverClaims/{claimId}<br/>status pending, expires in 30 min
-        Note over FS: Claim code: hash only<br/>Registration secret: hash only
+        Note over FS: Claim code: hash only<br/>Registration secret:<br/>hash only
         FN-->>SRV: 200 claim code "7KQ2M9XD"
     end
 
     SRV-)OWN: Prints the claim code [console and log]
-    Note over SRV: The claim code is the only secret<br/>ever written to the log
+    Note over SRV: The claim code is the<br/>only secret ever<br/>written to the log
 
     %% ---------- 2. Wait for the owner ----------
     loop Every 5 seconds while the claim is pending
@@ -73,7 +73,7 @@ sequenceDiagram
         FN->>FS: Find the claim by serverId AND hash(registrationSecret)
         FN-->>SRV: state: pending
         opt 30 minutes pass with no claim
-            Note over SRV: Code expired. Calls registerServer<br/>again (arrow 1) and prints a new code
+            Note over SRV: Code expired.<br/>Calls registerServer again<br/>(arrow 1), prints a new code
         end
     end
 
@@ -93,7 +93,7 @@ sequenceDiagram
             FN->>FS: Create servers/{serverId}/members/{uid}, role owner
             FN->>FS: Create serverSecrets/{serverId}
             FN->>FS: Update the claim: claimed, ownerUid, pendingCredential
-            Note over FS: serverSecrets: credential hash only<br/>Claim: RAW credential, until collected
+            Note over FS: serverSecrets:<br/>credential hash only<br/>Claim: RAW credential,<br/>until collected
         option servers/{serverId} was created in the meantime
             FN-->>WEB: already-exists
             WEB-->>OWN: "This server already has an owner."
@@ -108,9 +108,9 @@ sequenceDiagram
     FN->>FS: Delete the claim (the raw credential goes with it)
     FN-->>SRV: state: claimed, credential, ownerUid
     Note over FN,SRV: Handed over once. Asking again returns "unknown"
-    Note over SRV: Saves the credential in the data folder<br/>RAW, owner-only file permissions
+    Note over SRV: Saves the credential in<br/>the data folder: RAW,<br/>owner-only permissions
     SRV->>DB: Add Member(firebaseUid = ownerUid, role Owner)
-    Note over SRV: Health endpoint now shows the server ID.<br/>Starts heartbeats (Flow D)
+    Note over SRV: Health endpoint now<br/>shows the server ID.<br/>Starts heartbeats (Flow D)
 ```
 
 ### What each request carries
@@ -185,18 +185,18 @@ sequenceDiagram
     ACC->>WEB: Opens the Shogun web app
     WEB->>HOST: Get the app's files<br/>[HTTPS · none]
     HOST-->>WEB: HTML, JavaScript, CSS
-    Note over WEB: Loading screen until the SDK reports<br/>whether a session is saved
+    Note over WEB: Loading screen until<br/>the SDK reports whether<br/>a session is saved
 
     %% ---------- 2. Session or sign-in ----------
     alt Session saved from an earlier visit
-        Note over WEB: SDK reads both tokens from IndexedDB
+        Note over WEB: SDK reads both tokens<br/>from IndexedDB
         opt The saved ID token has expired
             WEB->>AUTH: Exchange the refresh token for a new ID token<br/>[HTTPS · refresh token]
             AUTH-->>WEB: New ID token, valid 1 hour
         end
     else No saved session
         WEB-->>ACC: Sign-in page
-        Note over ACC,WEB: Sign up, forgot password and email<br/>verification start here. Not drawn
+        Note over ACC,WEB: Sign up, forgot password and<br/>email verification start<br/>here. Not drawn
         ACC->>WEB: Email and password
         WEB->>AUTH: signInWithEmailAndPassword<br/>[HTTPS · email and password]
         Note over AUTH: Password: hash only
@@ -206,17 +206,17 @@ sequenceDiagram
             Note over AUTH,WEB: Same error whether or not the email has an account.<br/>Flow ends here, the user tries again
         else Correct
             AUTH-->>WEB: ID token, valid 1 hour, and refresh token
-            Note over WEB: SDK saves both tokens in IndexedDB, RAW
+            Note over WEB: SDK saves both tokens<br/>in IndexedDB, RAW
         end
     end
 
     %% ---------- 3. Signed in ----------
     alt Email not verified, read from the ID token
         WEB-->>ACC: "Check your inbox" page, with a resend button
-        Note over WEB: Flow ends here. Hub Functions refuse<br/>unverified users even if the page is skipped
+        Note over WEB: Flow ends here.<br/>Hub Functions refuse<br/>unverified users even<br/>if this page is skipped
     else Email verified
         WEB->>FS: Read users/{uid}<br/>[Firestore SDK · Firebase login token]
-        Note over FS: Security Rules check request.auth<br/>before returning anything
+        Note over FS: Security Rules check<br/>request.auth before<br/>returning anything
         FS-->>WEB: Profile: display name, avatar
         WEB-->>ACC: My servers (Flow C)
         Note over WEB,AUTH: The ID token only ever goes to Google's cloud.<br/>Flow C swaps it for a server pass for Shogun Server
@@ -229,7 +229,7 @@ sequenceDiagram
             AUTH-->>WEB: New ID token, valid 1 hour
         else Revoked: password changed, account disabled or deleted
             AUTH-->>WEB: Error: token revoked or user disabled
-            Note over WEB: SDK deletes both tokens from IndexedDB
+            Note over WEB: SDK deletes both tokens<br/>from IndexedDB
             WEB-->>ACC: Sign-in page
         end
     end
@@ -311,10 +311,10 @@ sequenceDiagram
     end
 
     %% ---------- 1. My servers ----------
-    Note over MEM,WEB: Already signed in (Flow B). Owners are members too
+    Note over MEM,WEB: Already signed in (Flow B).<br/>Owners are members too
     MEM->>WEB: Opens My servers
     WEB->>FS: Listen: servers where memberUids contains my UID<br/>[Firestore SDK · Firebase login token]
-    Note over FS: Security Rules return only<br/>servers the user belongs to
+    Note over FS: Security Rules return<br/>only servers the<br/>user belongs to
     FS-->>WEB: Name, owner, status, addresses, last heartbeat.<br/>Then live updates
     WEB-->>MEM: Server list with status dots
 
@@ -325,10 +325,10 @@ sequenceDiagram
         MEM->>WEB: Picks it anyway
         WEB-->>MEM: Warning: "Shogun can't reach this server.<br/>If you're on its home network, you can still try."
         MEM->>WEB: Try anyway
-        Note over MEM,WEB: Usually only works from the server's home network
+        Note over MEM,WEB: Usually only works from<br/>the server's home network
     end
 
-    Note over WEB: Reloaded tab: a saved pass that hasn't expired is reused,<br/>and the saved address is tried first
+    Note over WEB: Reloaded tab: a saved,<br/>unexpired pass is reused.<br/>The saved address<br/>is tried first
     par Get a server pass
         WEB->>FN: getServerPass(serverId)<br/>[callable, HTTPS · Firebase login token]
         FN->>AUTH: Was this session revoked?<br/>[Admin SDK · checkRevoked]
@@ -345,19 +345,19 @@ sequenceDiagram
             WEB-->>MEM: "You're not a member of this server."
             Note over MEM,WEB: Flow ends here
         else Member
-            Note over FN: Signs with the private key from Secret Manager, ES256.<br/>audience = serverId, subject = UID, role, name, unique ID
+            Note over FN: Signs with the private key<br/>from Secret Manager, ES256.<br/>audience = serverId<br/>subject = UID<br/>plus role, name, unique ID
             FN-->>WEB: Server pass, valid 12 hours
-            Note over WEB: Pass saved RAW in this tab's sessionStorage,<br/>per user and server. Renewed 10 minutes before it expires
+            Note over WEB: Pass saved RAW in this<br/>tab's sessionStorage,<br/>per user and server.<br/>Renewed 10 minutes<br/>before it expires
         end
     and Find a working address, at the same time
-        Note over WEB: Skips http:// addresses: browsers block them from an HTTPS page.<br/>Explains Chrome's local-network prompt before it appears
+        Note over WEB: Skips http:// addresses:<br/>browsers block them<br/>from an HTTPS page.<br/>Explains Chrome's<br/>local-network prompt<br/>before it appears
         loop Each HTTPS address, local network first, until one answers
             WEB->>SRV: GET /api/v1/health, 3-second limit<br/>[HTTPS · none]
             alt Answers with this server's ID
                 SRV-->>WEB: 200, id, name, version
-                Note over WEB: Uses this address. Stops trying
+                Note over WEB: Uses this address.<br/>Stops trying
             else Different ID, no answer, or blocked by the browser
-                Note over WEB: Notes the reason: wrong server, timeout,<br/>or CORS, certificate, local network permission
+                Note over WEB: Notes the reason:<br/>wrong server, timeout,<br/>CORS, certificate, or<br/>local network permission
             end
         end
     end
@@ -374,14 +374,14 @@ sequenceDiagram
     opt The Hub's public keys aren't cached, or the key ID is new
         SRV->>HOST: GET JWKS<br/>[HTTPS · none]
         HOST-->>SRV: Public keys
-        Note over SRV: Keys cached in memory
+        Note over SRV: Keys cached<br/>in memory
     end
 
-    Note over SRV: Checks the signature, issuer, audience = this server's ID,<br/>and expiry, with 1 minute of clock skew
+    Note over SRV: Checks the signature,<br/>issuer, audience = this<br/>server's ID, and expiry,<br/>with 1 minute of clock skew
 
     alt Pass invalid or expired
         SRV-->>WEB: 401
-        Note over WEB: Drops the cached pass, gets a new one<br/>with getServerPass, and retries once
+        Note over WEB: Drops the cached pass,<br/>gets a new one with<br/>getServerPass,<br/>and retries once
     else Pass valid
         SRV->>DB: Find Member where firebaseUid = pass subject
         DB-->>SRV: Member, role, permissions
@@ -411,13 +411,13 @@ The **Arrow** column uses the diagram's numbers.
 
 ### What gets stored, and how
 
-| Value                    | Where                                 | Raw or hash | How long                                                                   |
-| ------------------------ | ------------------------------------- | ----------- | -------------------------------------------------------------------------- |
-| Pass signing private key | Secret Manager                        | Raw         | Until rotated. Only getServerPass can read it (Phase 2A Step 8).           |
+| Value                    | Where                                 | Raw or hash | How long                                                                              |
+| ------------------------ | ------------------------------------- | ----------- | ------------------------------------------------------------------------------------- |
+| Pass signing private key | Secret Manager                        | Raw         | Until rotated. Only getServerPass can read it (Phase 2A Step 8).                      |
 | Server pass              | This tab's sessionStorage             | Raw         | Up to 12 hours, renewed 10 minutes early. Deleted on sign-out or when the tab closes. |
-| Working address          | This tab's sessionStorage             | Plain       | Until sign-out or the tab closes                                           |
-| Hub's public keys        | Shogun Server's memory                | Plain       | Refreshed when an unknown key ID appears                                   |
-| Member list              | Server Database (synced from the Hub) | Plain       | Kept in sync by heartbeats (Flow D). Removed members stay as Removed rows. |
+| Working address          | This tab's sessionStorage             | Plain       | Until sign-out or the tab closes                                                      |
+| Hub's public keys        | Shogun Server's memory                | Plain       | Refreshed when an unknown key ID appears                                              |
+| Member list              | Server Database (synced from the Hub) | Plain       | Kept in sync by heartbeats (Flow D). Removed members stay as Removed rows.            |
 
 ### Decisions and open questions
 
@@ -434,4 +434,115 @@ The **Arrow** column uses the diagram's numbers.
 
 ## Flow D - Heartbeats
 
-_WIP_
+### Steps
+
+1. A claimed Shogun Server (Flow A) loads its server credential from the data folder and starts a background heartbeat.
+2. Every **2 minutes**, and right away when its status changes (Scanning, Busy, Warning), it calls **heartbeat** with its status, addresses and version, carrying the server credential. Heartbeats are never less than **30 seconds** apart.
+3. Hub Functions reads the credential hash from serverSecrets, and the server document for its membership version, and compares the hashes. During a rotation grace period it also accepts the previous hash (Phase 2A Step 7B).
+4. **Hub unreachable:** the Server logs a warning, waits twice as long before the next try (up to 15 minutes), and keeps serving media normally.
+5. **Credential refused** (the owner revoked it): the Server stops heartbeats and prints a new claim code, going back to Flow A. It keeps serving media with the member list it already has.
+6. **Credential accepted:** Hub Functions updates the server document (status, addresses, version, and the last heartbeat time, taken from Google's clock) and replies with the **membership version**.
+7. Every Shogun Web with that server on screen gets the change through its Firestore listener (opened in Flow C), and the status dot updates.
+8. If the membership version differs from the one the Server saved, it downloads the member list with the server credential and updates its local Member table: new members get default permissions, and missing ones become Removed, and their streams stop (Flow F).
+9. **When heartbeats stop** (a crash, a power cut, or the owner's internet going down), nobody is told. Shogun Web works it out itself: while the server list is on screen, it re-checks every minute, and once the last heartbeat is more than **6 minutes** old, it shows "Offline since …".
+10. A scheduled function runs every **5 minutes** and sets the stored status of those servers to offline, so the Hub's data catches up, at most about 11 minutes after the last heartbeat.
+
+### Diagram
+
+```mermaid
+---
+title: Flow D - Heartbeats
+---
+sequenceDiagram
+    autonumber
+    actor MEM as Member
+
+    box rgba(128,128,128,0.20) User's browser
+        participant WEB as Shogun Web
+    end
+    box rgba(17,104,189,0.25) Google's cloud, Firebase project
+        participant FN as Hub Functions
+        participant FS as Hub Database
+    end
+    box rgba(46,160,67,0.20) Owner's hardware
+        participant SRV as Shogun Server
+        participant DB as Server Database
+    end
+
+    %% ---------- 1. Heartbeats while the Server runs ----------
+    Note over SRV: Claimed (Flow A).<br/>Loads the credential<br/>from the data folder
+    Note over MEM,WEB: Has the server on screen.<br/>The Firestore listener<br/>from Flow C is open
+
+    loop Every 2 minutes, and right away when the status changes: Scanning, Busy, Warning. Never less than 30 seconds apart
+        SRV->>FN: heartbeat(serverId, status, addresses, version)<br/>[HTTPS/JSON · server credential]
+        FN->>FS: Read serverSecrets/{serverId} and servers/{serverId}
+        FS-->>FN: Credential hash, previous hash during a rotation,<br/>and membershipVersion
+        Note over FN: Compares<br/>hash(credential) with<br/>the stored hash,<br/>in constant time
+
+        alt Hub unreachable, or an error from Google's side
+            Note over SRV: Logs a warning.<br/>Next try waits twice<br/>as long, up to 15 min.<br/>Keeps serving media
+        else Credential refused: revoked by the owner
+            FN-->>SRV: 401 unauthenticated
+            Note over SRV: Stops heartbeats.<br/>Prints a new claim code:<br/>back to Flow A.<br/>Keeps serving media<br/>with the member list<br/>it already has
+        else Credential accepted
+            FN->>FS: Update servers/{serverId}: status, addresses, version,<br/>lastHeartbeatAt = Google's clock
+            FN-->>SRV: 200, membershipVersion
+            FS-)WEB: Listener: server document changed<br/>[Firestore SDK · Firebase login token]
+            WEB-->>MEM: Status dot updates
+
+            opt membershipVersion differs from the saved one
+                SRV->>FN: members(serverId)<br/>[HTTPS/JSON · server credential]
+                FN->>FS: Read servers/{serverId}/members
+                FS-->>FN: Members and roles
+                FN-->>SRV: Member list and membershipVersion
+                SRV->>DB: Add new members with default permissions, update roles,<br/>mark missing members Removed, save membershipVersion
+                Note over SRV: Removed members'<br/>streams stop now<br/>(Flow F)
+            end
+        end
+    end
+
+    %% ---------- 2. When heartbeats stop ----------
+    Note over SRV: Stops: crash,<br/>power cut, or the<br/>owner's internet<br/>goes down.<br/>Nothing tells the Hub
+    Note over WEB: While the server list<br/>is on screen, re-checks<br/>the last heartbeat's age<br/>every minute.<br/>Over 6 minutes old<br/>counts as offline,<br/>whatever the stored<br/>status says
+    WEB-->>MEM: "Offline since 9:42 PM"
+
+    loop Every 5 minutes: markStaleServersOffline, a scheduled function
+        FN->>FS: Find servers not marked offline whose<br/>lastHeartbeatAt is over 6 minutes old
+        FS-->>FN: Stale servers
+        FN->>FS: Set status = offline
+        FS-)WEB: Listener: status changed to offline<br/>[Firestore SDK · Firebase login token]
+    end
+    Note over FN,FS: The stored status catches up at most about 11 minutes<br/>after the last heartbeat
+```
+
+### What each request carries
+
+The **Arrow** column uses the diagram's numbers.
+
+| Arrow  | Request                 | From -> To                     | Credential               | Why that one                                                                                                                              |
+| ------ | ----------------------- | ------------------------------ | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 1      | heartbeat               | Shogun Server -> Hub Functions | **Server credential**    | Proves the report comes from the claimed Server. Without it, anyone who knows the server ID could mark it online or change its addresses. |
+| 9      | members                 | Shogun Server -> Hub Functions | **Server credential**    | The member list is private to the group. Only the Server it belongs to may download it.                                                   |
+| 7, 18  | Listener updates        | Hub Database -> Shogun Web     | **Firebase login token** | Sent on the listener Flow C opened. Security Rules already decided which servers this user can see.                                       |
+| 15, 17 | markStaleServersOffline | Hub Functions -> Hub Database  | **None from outside**    | Started by Google's scheduler, not by a request, and runs with the function's own Google identity. Nobody outside can call it.            |
+
+### What gets stored, and how
+
+| Value                                       | Where                                              | Raw or hash | How long                                                                              |
+| ------------------------------------------- | -------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------- |
+| Server credential                           | Server data folder                                 | Raw         | Until it's rotated (every 30 days) or revoked                                         |
+| Server credential                           | serverSecrets (Hub Database)                       | Hash        | The current hash, plus the previous one during a rotation's grace period              |
+| Status, addresses, version, lastHeartbeatAt | servers/{serverId} (Hub Database)                  | Plain       | Overwritten by every heartbeat                                                        |
+| Membership version                          | servers/{serverId}, and a saved copy on the Server | Plain       | Raised by every membership change (Flows E and F)                                     |
+| Member list                                 | Server Database                                    | Plain       | Synced copy. Removed members stay as Removed rows, so their watch progress isn't lost |
+
+### Decisions and open questions
+
+- **The Hub's clock, not the Server's.** lastHeartbeatAt is set by Hub Functions from Google's clock. If the Server's clock is wrong, its own timestamps would make it look online or offline when it isn't.
+- **Offline is worked out, not reported.** A Server that has crashed can't say so. Shogun Web judges the age of the last heartbeat itself, and the scheduled function only tidies up the stored status. That's why the app shows Offline after 6 minutes even though the stored status can lag by up to 11.
+- **The Hub going down never stops the Server.** Passes are checked against the public keys the Server already has, and the member list is local, so a missing Hub only means no status updates and no membership syncs until it's back.
+- **Shogun Web re-checks on a timer.** A Firestore listener only fires when the document changes, and a server that has stopped never changes it. So while the server list is on screen, Shogun Web re-checks each server's last heartbeat every minute, and stops when the list is closed (Phase 4 Step 6).
+- **The cost check counts reads, not only writes.** Each heartbeat is 1 write and 2 reads (serverSecrets, and the server document for the membership version). Every member with the server list open is also charged 1 read per heartbeat through their listener. Phase 2A Step 7 now counts all of these: a group of 5 servers with 5 members each stays well inside the free quota, and writes run out first, at about 27 servers.
+- **Extra heartbeats are capped at one every 30 seconds.** Without a cap, a status flipping back and forth (Busy, not Busy, Busy) could send many heartbeats a minute. Changes during the wait ride along in the next heartbeat, so the Hub still gets the latest status. In the worst case that's 2,880 writes a day for one server, which is why it's 30 seconds and not less (Phase 2A Step 7).
+- **Not drawn: credential rotation.** Once a day the Server checks whether its credential is 30 days old and rotates it if so (Phase 2A Step 7B). It's a separate call that shares only the credential with this flow. The grace period it relies on is the "previous hash" in arrow 3.
+- **Not a participant: Google's scheduler.** Firebase sets it up for scheduled functions, and it isn't in the container diagram, so it's in the loop's label rather than a column.
